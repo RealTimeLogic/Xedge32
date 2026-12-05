@@ -1,15 +1,32 @@
 # Xedge32
 
-Build connected ESP32 products in Lua, right from your browser. Xedge32 brings
-on-device application development to ESP32, ESP32-S3, and ESP32-P4, with the web
-interfaces, networking, and hardware access you need for sensors, protocol
-bridges, and [edge controllers](https://realtimelogic.com/products/edge-controller/).
+**Build connected ESP32 products in Lua, right from your browser.** Xedge32
+combines a web application server, networking, security services, and hardware
+APIs on ESP32, ESP32-S3, and ESP32-P4. Use it for device dashboards, sensor
+gateways, protocol bridges, and [edge controllers](https://realtimelogic.com/products/edge-controller/).
 
-Install prebuilt firmware and start developing. Add application logic in Lua
-without rebuilding the firmware for every change. When your product needs
-custom hardware support or native APIs, extend the C firmware. Xedge32 gives
-you a working reference platform for Xedge and the Barracuda App Server (BAS),
-with a path from your first prototype to an OEM integration.
+[Install firmware](https://realtimelogic.com/downloads/bas/ESP32/) |
+[Build your first app](https://realtimelogic.com/articles/Your-First-Xedge32-Project) |
+[Explore the hardware APIs](https://realtimelogic.com/ba/ESP32/)
+
+## Why Xedge32?
+
+- **Shorten the edit-test cycle.** Edit and run Lua applications on the device
+  without rebuilding and reflashing firmware for every application change.
+- **Give your product a browser interface.** Build dashboards, configuration
+  pages, and live updates with HTTP/HTTPS, Lua Server Pages, and WebSockets.
+- **Connect hardware to services.** Use Lua for GPIO, I2C, UART, PWM, and ADC,
+  and exchange data through MQTT, SMQ, or optional OPC UA support.
+- **Start with integrated security services.** Use authentication, encrypted
+  configuration, named keys, and automatic certificate management in the
+  same application environment.
+- **Keep control of the firmware.** Write application behavior in Lua and
+  extend C code for custom drivers and performance-critical functionality.
+
+Xedge32 brings the [Barracuda App Server (BAS)](https://github.com/RealTimeLogic/BAS)
+and [Xedge](https://realtimelogic.com/products/xedge/) to ESP32 hardware. You get
+a working reference platform for evaluating the runtime and building your
+own product integration.
 
 ![Xedge browser IDE](https://realtimelogic.com/images/xedge/v1/Xedge.png)
 
@@ -21,433 +38,160 @@ with a path from your first prototype to an OEM integration.
    on a supported board. The download page includes a browser installer.
 2. Follow [Your First Xedge32 Project](https://realtimelogic.com/articles/Your-First-Xedge32-Project)
    to create and run a Lua application.
-3. Explore the [Xedge32 tutorials](https://realtimelogic.com/xedge32-tutorials/),
-   the [ESP32 hardware APIs](https://realtimelogic.com/ba/ESP32/), and the
-   [Xedge development environment](https://realtimelogic.com/ba/doc/en/Xedge.html).
-4. [Set up trusted HTTPS](#automatic-certificate-management) for access to your device.
+3. Explore the [tutorials](https://realtimelogic.com/xedge32-tutorials/),
+   [hardware APIs](https://realtimelogic.com/ba/ESP32/), and
+   [Xedge manual](https://realtimelogic.com/ba/doc/en/Xedge.html).
 
-You do not need to compile the firmware to get started. Build from source when
-you need to change its configuration, native code, or embedded resources.
+You do not need to compile the firmware to start developing. The
+[getting started guide](https://realtimelogic.com/ba/ESP32/source/GettingStarted.html)
+covers board setup, Wi-Fi, Ethernet, and firmware updates. ESP32-P4 has no
+integrated Wi-Fi radio; use supported Ethernet hardware or a compatible
+wireless companion.
 
-**Build and flash with an AI agent:** Give your AI coding agent
-[AGENTS.md](AGENTS.md) for dependency setup, target selection, builds,
-programming, and startup checks.
+**Working with an AI agent?** Use [LSP-Claw](https://github.com/RealTimeLogic/LSP-Claw)
+to develop and test Lua applications against the running device. For firmware
+builds and flashing, give your coding agent [AGENTS.md](AGENTS.md).
 
-## Understanding the Xedge Architecture
+## HTTPS performance
 
-Xedge32 combines three layers:
+**Faster secure connections and encrypted transfers.** Native SharkSSL combines
+processor-specific assembly and hardware acceleration. On ESP32-P4, it delivered
+**6.4x faster X25519 TLS handshakes** and **2.4x the HTTPS download throughput**
+of ESP-IDF's performance-tuned Platform Security Architecture (PSA) Crypto
+provider:
 
-- [Barracuda App Server](https://github.com/RealTimeLogic/BAS) provides the
-  embedded application server, Lua runtime, security, and networking services.
-- [Xedge](https://realtimelogic.com/products/xedge/) adds the Lua application
-  environment and browser-based development tools.
-- Xedge32 integrates Xedge with ESP32 firmware and Lua APIs for ESP32 hardware.
+| ESP32-P4 workload | ESP-IDF PSA | Native SharkSSL | Native speedup |
+| --- | ---: | ---: | ---: |
+| TLS 1.3 handshake, X25519 / AES-128-GCM | 177.86 ms | 27.78 ms | **6.4x** |
+| HTTPS download, AES-256-GCM | 2.85 MiB/s | 6.73 MiB/s | **2.4x** |
+| AES-256-GCM decrypt, 16 KiB | 3.62 MiB/s | 13.33 MiB/s | **3.7x** |
 
-This structure lets developers prototype in Lua and gives OEMs a foundation
-they can [integrate and extend](#xedge32-and-oem-integration) in their own
-firmware. For more Xedge build and release options, see the
-[standalone Xedge build guide](https://realtimelogic.com/ba/examples/xedge/readme.html).
+These median results use the same 360 MHz P4 revision 1.3 board with 32 MiB
+PSRAM, Ethernet, and ESP-IDF 6.1. Both builds use `-O2` and a 16 KiB TCP send
+buffer; PSA also uses fixed-point optimization. TLS uses a P-256 certificate
+without session resumption or post-quantum key exchange. The download measures
+2 MiB from RAM, excluding the handshake. This chip revision cannot use the PSA
+ECDSA peripheral. Results depend on the chip, workload, and configuration;
+PSA was faster for hashing and P-256 signature verification.
+
+**ESP32-S3 benefits too:** native SharkSSL served **2.1x as many fresh HTTPS
+requests per second** as performance-tuned PSA (6.12 versus 2.87). This separate
+workload used a 240 MHz S3 with 8 MiB PSRAM over Wi-Fi, 16 concurrent clients,
+and a new TLS 1.3 connection for each short request, with a P-384 certificate
+and AES-256-GCM. PSA used `-O2` and fixed-point optimization.
+
+Native SharkSSL is our recommended backend for Xedge32 performance. The optional
+PSA backend is useful for projects evaluating or requiring that API. Both
+configurations use SharkSSL for TLS; the comparisons measure the cryptographic
+provider beneath it.
+
+## Automatic Certificate Management
+
+Start with the [introduction to automatic certificate management](https://realtimelogic.com/services/SharkTrust/)
+to choose the public or private trust model for your deployment. Xedge supports
+SharkTrustX and SharkCA; follow the
+[certificate setup guide](https://realtimelogic.com/ba/doc/en/Xedge.html#cert)
+to configure certificate enrollment and renewal. Configure IDE users and access
+control with the [authentication guide](https://realtimelogic.com/ba/doc/en/Xedge.html#conf).
+
+Multicast DNS (mDNS) primarily supports SharkCA's local HTTPS names. Xedge
+registers the certificate's `.local` name automatically. Keep mDNS enabled and
+install the zone's CA root on connecting computers; name resolution alone does
+not establish trust. See [SharkCA and mDNS](doc/firmware-guide.md#sharkca-and-mdns)
+for the ESP32 settings and the [SharkCA user manual](https://github.com/RealTimeLogic/SharkCA/blob/main/doc/user-manual.md)
+for portal and trust setup.
+
+## TPM
+
+The Lua Trusted Platform Module (TPM) API, [`ba.tpm`](https://realtimelogic.com/ba/doc/en/lua/auxlua.html#TPM),
+lets applications use named keys for signing, certificates, and key derivation
+without managing private-key files. No separate TPM chip is required.
+
+| Backend | Targets | Best fit |
+| --- | --- | --- |
+| **softTPM + native SharkSSL (default)** | ESP32, S3, P4 | Derived device identities and native crypto acceleration |
+| **PSA Crypto (optional)** | S3, P4 | Projects evaluating or requiring the standard PSA Crypto API |
+
+**We recommend softTPM with native SharkSSL for Xedge32 products.** softTPM
+derives named private keys instead of storing them persistently in flash.
+With a protected product secret and device-specific input in eFuse, copying
+application storage alone is insufficient to reproduce the device identity.
+The supplied PSA configuration stores persistent keys in flash-backed NVS.
+Neither configuration provides hardware-isolated keys by enabling it alone.
+
+Post-quantum cryptography (PQC) is disabled in S3/P4 PSA builds
+(`SHARKSSL_ENABLE_PQC=0`) because Espressif's ESP-IDF 6.1 PSA provider lacks
+the ML-KEM interface required by SharkSSL. The build selects this setting
+automatically; native SharkSSL builds retain their configured PQC support.
+
+Development defaults keep the softTPM input in `softpmkey.bin` because eFuse
+programming is permanent. Before production, replace the example product
+secret and plan provisioning. Before changing backends or device-specific
+input, plan migration of identities and encrypted data.
+
+The [TPM configuration guide](doc/firmware-guide.md#tpm) covers eFuse activation,
+PSA menuconfig settings, security boundaries, and key retention.
 
 ## Compiling the C Code (for experts)
 
-Use a Linux shell to build the firmware. On Windows, you can use the
-[Windows Subsystem for Linux](https://learn.microsoft.com/en-us/windows/wsl/about);
-WSL1 is often more convenient when access to a Windows serial port is needed.
-Install Git, zip, curl, and [ESP-IDF 6.1](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/get-started/index.html),
-then activate the ESP-IDF environment in your shell. This checkout requires
-ESP-IDF version 6.1 or later, but earlier than 6.2.
-
-On Debian or Ubuntu, install the additional tools with:
+Build from source when you need custom native functionality or firmware
+configuration. Use a Linux shell, including WSL on Windows, with Git, zip,
+curl, and an activated **ESP-IDF 6.1** environment (`>=6.1,<6.2`).
 
 ```bash
-sudo apt -y update
-sudo apt -y install git zip curl
-```
-
-### Clone the repository
-
-```bash
+# Install the matching BAS and resource dependencies.
 git clone https://github.com/RealTimeLogic/xedge32.git xedge
 cd xedge
-# Install the BAS and resource revisions required by this Xedge32 version.
 git submodule update --init --recursive
-```
 
-For an existing checkout, pull the Xedge32 update and rerun the submodule
-command above before building. If you already have a build directory, run
-`idf.py reconfigure` to refresh its resource dependencies (include `-B` if
-using a separate build directory).
-
-The build embeds CA certificates and generates the matching Lua and web
-resources automatically.
-
-### Select a target and build
-
-From the repository root, set `IDF_TARGET` to your board and select the same
-target with `idf.py set-target`. Keep `IDF_TARGET` set in the shell while
-configuring and building so Xedge32 loads the matching defaults. This example
-selects ESP32-S3:
-
-```bash
+# Select your board: use esp32, esp32s3, or esp32p4 in both lines.
 export IDF_TARGET=esp32s3
 idf.py set-target esp32s3
-
-# For another board, change both lines above to esp32 or esp32p4.
-# idf.py set-target esp32
-# idf.py set-target esp32p4
-
-# Configure features and board-specific settings, then build.
 idf.py menuconfig
 idf.py build
 ```
 
-The supplied defaults are development profiles, so check the board's flash,
-PSRAM, console, and peripheral configuration before flashing. ESP32-P4 does
-not have integrated Wi-Fi; the supplied ESP-Hosted profile requires a compatible
-companion device and firmware. See the [getting started guide](https://realtimelogic.com/ba/ESP32/source/GettingStarted.html)
-for board and connection details. Existing `sdkconfig` files retain their saved
-values when defaults change.
+Keep `IDF_TARGET` set while configuring and building. Check flash, PSRAM,
+console, and peripheral settings for your board. For an existing checkout,
+update its submodules and run `idf.py reconfigure` after pulling changes.
+Lua and web resources are generated automatically; use `idf.py xedge-resources`
+only when you want to generate resources separately.
 
-#### IPv6 and large UDP packets
-
-IPv6 follows `CONFIG_LWIP_IPV6` in `idf.py menuconfig`. The supplied defaults
-enable IPv6, address autoconfiguration (SLAAC), and IPv6 reassembly. Existing
-`sdkconfig` files keep their saved settings.
-
-**Warning:** with IPv6 reassembly enabled, the tested ESP-IDF 6.1 stack on
-ESP32-S3 asserted in `ip6_reass` and rebooted when receiving a fragmented IPv6
-UDP payload of **65,488 bytes**; 65,487 bytes passed. The failure occurs in
-lwIP before BAS receives the packet. Xedge32 uses the SDK's unmodified IPv6
-reassembler and permits builds with reassembly enabled. It does not apply an
-automatic lwIP patch; the native-stack issue remains until fixed in the SDK.
-
-#### Optional: Separate builds for each target
-
-To keep configurations and build outputs for multiple targets, use a separate
-directory for each target. The following example uses ESP32-S3:
+For an application update with a compatible partition layout, replace `PORT`
+with your serial port:
 
 ```bash
-target=esp32s3
-export IDF_TARGET="$target"
-build_dir="$PWD/build/$target"
-config_file="$build_dir/sdkconfig"
-
-# Configure and build using the selected target's own paths.
-idf.py -B "$build_dir" -D SDKCONFIG="$config_file" menuconfig
-idf.py -B "$build_dir" -D SDKCONFIG="$config_file" build
-```
-
-### Embedded resources
-
-`idf.py build` automatically generates the embedded Lua and web resources.
-[Resources.cmake](main/Resources.cmake) calls
-[build_resources.py](Build-Resources/build_resources.py) to select the PSA or
-softTPM Lua implementation, optional OPC UA resources, and firmware-update
-support for the target. The helper checks the archive contents and adds
-compile-time checks for mismatched PSA and OPC UA settings.
-
-The generated `XedgeZip.zip` and `XedgeZip.c` are stored under
-`esp-idf/main/resources/` in the selected build directory. Each build has its
-own resources instead of sharing one generated C file inside the BAS source
-tree. This prevents a resource build for one configuration from overwriting
-another's. Existing resource inputs and configuration changes trigger rebuilding.
-
-No separate resource-generation step is required before building. To generate
-only resources, call the `xedge-resources` build target directly:
-
-```bash
-# Generate only resources using the default build directory and configuration.
-idf.py xedge-resources
-
-# For the separate build/configuration paths shown above:
-idf.py -B "$build_dir" -D SDKCONFIG="$config_file" xedge-resources
-```
-
-### Flash the firmware
-
-Replace `PORT` with the board's serial port. For an application update on a
-device with a compatible partition layout:
-
-```bash
-# Flash the application and open its serial console.
+# Update the application and open the serial console.
 idf.py -p PORT -b 230400 app-flash
 idf.py -p PORT monitor
 ```
 
-For a separate build directory, add `-B "$build_dir" -D SDKCONFIG="$config_file"`
-to both commands so they use the intended firmware and configuration.
-
-A first installation or a partition-layout change also needs the matching
-bootloader and partition table. Review the [getting started guide](https://realtimelogic.com/ba/ESP32/source/GettingStarted.html)
-and [partition guide](partitions/README.md) before flashing. Factory provisioning
-can replace configuration, application files, and PSA keys.
-
-## Configuring Xedge32
-
-Use `idf.py menuconfig` to select Xedge32 features and board settings. If you
-use separate builds, include the `-B` and `SDKCONFIG` options shown above. Among
-the available options:
-
-- **Multicast DNS (mDNS):** Keep `CONFIG_mDNS_ENABLED` enabled for
-  [SharkCA's local HTTPS names](#sharkca-and-mdns). It also provides the
-  default `xedge32.local` name for development access.
-- **[OPC UA](https://realtimelogic.com/products/opc-ua/):** Enable the
-  industrial communication feature in menuconfig. The build includes matching
-  Lua resources automatically.
-- **Camera:** Configure the camera support and hardware to match your board.
-- **TPM backend:** Keep the default softTPM, or select PSA Crypto on ESP32-S3
-  and ESP32-P4. Read [TPM](#tpm) before changing an existing device's backend.
-
-## Automatic Certificate Management
-
-Start with the [introduction to automatic certificate management](https://realtimelogic.com/services/SharkTrust/) for the public and private trust options. Then follow the [Xedge certificate manual](https://realtimelogic.com/ba/doc/en/Xedge.html#cert) to configure SharkTrustX or SharkCA. The manual covers enrollment, renewal, portal credentials, and browser trust.
-
-For IDE users and access control, follow the [Xedge authentication and configuration guide](https://realtimelogic.com/ba/doc/en/Xedge.html#conf).
-
-### SharkCA and mDNS
-
-Xedge's multicast DNS (mDNS) support is primarily for **SharkCA's local HTTPS names**. SharkCA issues the certificate; mDNS lets a browser find the device by its assigned `.local` name. Xedge manages that registration automatically. Connecting computers must also trust the zone's device CA root; resolving a name alone does not establish HTTPS trust.
-
-Use the [SharkCA user manual](https://github.com/RealTimeLogic/SharkCA/blob/main/doc/user-manual.md) for portal and trust setup. Application-managed names are an optional use of the [mDNS Lua API](https://realtimelogic.com/ba/doc/en/lua/auxlua.html#mdns).
-
-On ESP32, `CONFIG_mDNS_ENABLED` enables the native responder and the `ba.createmdns` API used by SharkCA. The development name `xedge32.local` can coexist with the certificate's name. See the [ESP32 hostname controls](https://realtimelogic.com/ba/ESP32/source/misc.html#esp32-execute-label) to change or disable that extra default name while retaining SharkCA's registration. Use the certificate's assigned hostname for trusted HTTPS.
-
-## TPM
-
-Xedge32 provides the Lua [Trusted Platform Module (TPM) API, `ba.tpm`](https://realtimelogic.com/ba/doc/en/lua/auxlua.html#TPM)
-for named keys, signing, certificates, and encryption-key derivation. Applications
-use key names instead of handling private-key files. Two backends implement
-this API:
-
-| Backend | Targets | Cryptographic implementation |
-| --- | --- | --- |
-| **softTPM (default)** | ESP32, ESP32-S3, ESP32-P4 | BAS softTPM and native SharkSSL cryptography |
-| **PSA Crypto (optional)** | ESP32-S3, ESP32-P4 | ESP-IDF's provider of the Platform Security Architecture (PSA) Crypto API |
-
-SharkSSL remains the TLS implementation in both modes. PSA changes its crypto
-provider and the TPM key store; it does not replace SharkSSL with an mbedTLS
-TLS server. Neither backend requires a separate TPM chip.
-
-**Our recommendation: softTPM with native SharkSSL.** We believe softTPM is the
-more secure choice for Xedge32 products on ESP32 chips than the flash-backed PSA
-configuration supplied here. It derives named private keys when needed instead
-of storing them as persistent private keys in flash. With a protected product
-secret and device-specific input in eFuse, copying application storage alone
-is not enough to reproduce a device's identity.
-
-That protection depends on the product secret, firmware integrity, and correct
-provisioning. softTPM runs in software, and its eFuse input is software-readable.
-Our comparison is with the ESP32 PSA configuration used by Xedge32; a PSA
-provider with hardware-isolated keys has a different security boundary.
-
-**Faster HTTPS connections with SharkSSL.** Native SharkSSL delivered more than
-twice the fresh HTTPS request rate of PSA on ESP32-S3 and more than five times
-on the tested ESP32-P4 profile. That gives device web interfaces and clients
-less time to wait when opening secure connections. See the
-[HTTPS performance comparison](#https-performance) for measurements and settings.
-
-**PSA support for API experimentation.** The optional backend makes ESP32-S3 and
-ESP32-P4 useful platforms for exploring the standard PSA Crypto API, evaluating
-provider integration, and testing BAS and SharkSSL with that interface. Choose
-it when your project needs to work with PSA. Enabling the API does not by itself
-provide hardware-isolated keys or PSA certification.
-
-### softTPM
-
-The [softTPM](https://realtimelogic.com/ba/doc/en/SoftTPM.html) derives named keys
-from product-wide secret material and device-specific input. **For deployed
-devices, eFuse is the preferred location for the device-specific input:** it
-remains on the chip when application storage is erased or replaced and cannot
-be lost by deleting a file.
-
-Xedge32 defaults to storing this input in `softpmkey.bin` in application
-storage because programming eFuse is permanent. The file-based default lets
-you evaluate and develop with softTPM without making an irreversible change
-to the chip. Preserve this file when retaining identities and data derived
-from it.
-
-**Before production, replace the example product secret.** The checkout includes
-example key material in [EncryptionKey.h](https://github.com/RealTimeLogic/BAS/blob/main/examples/xedge/src/EncryptionKey.h).
-Use a unique, confidential secret for each product or deployment and protect
-it as part of the firmware design. The [BAS build guide](https://github.com/RealTimeLogic/BAS/blob/main/doc/compiling.md#xedge-rtos)
-describes selecting a generated header with `XEDGE_SOFTTPM_KEY_HEADER`.
-Changing the product secret on an existing device changes derived keys, so plan
-the migration of its identities and encrypted data first.
-
-To use eFuse for the device-specific input:
-
-1. Confirm that the eFuse field used in [main/main.c](main/main.c) is available
-   for this purpose on your target.
-2. Run `idf.py menuconfig`, including your build and configuration paths if
-   you use a separate build. Keep **Xedge config > Use PSA Crypto for Xedge**
-   disabled; this setting applies to softTPM.
-3. Enable **Xedge config > softTPM > Use eFuse**. This sets the Boolean option
-   `CONFIG_softTPM_EFUSE_ENABLED=y` (default: disabled).
-4. Save, rebuild, and flash the firmware. At startup, Xedge32 generates and
-   permanently writes a random value if the field is empty; subsequent starts
-   reuse the stored value.
-
-Enabling this option does not copy `softpmkey.bin` into eFuse. On an existing
-device, plan migration of identities and encrypted data before changing the
-input. Software still reads the eFuse value; this is not hardware-isolated
-key storage.
-
-### PSA Crypto
-
-Run `idf.py menuconfig`, including your build and configuration paths if you
-use a separate build, and enable **Xedge config > Use PSA Crypto for Xedge**.
-The Boolean option `CONFIG_XEDGE_PSA` defaults to disabled. Build normally;
-the build selects matching C definitions and Lua TPM resources automatically.
-Use `ba.tpm` for private-key operations. PEM-based private-key Lua APIs are
-unavailable in this mode.
-
-PSA builds automatically create a persistent device root in the separate
-`psa` Non-Volatile Storage (NVS) partition. Xedge32 derives both `globalkey`
-and `uniquekey` from that root, making encrypted configuration device-specific.
-Unlike softTPM's product-wide `globalkey`, it is not shared across devices.
-Losing the root makes data encrypted with its derived keys unreadable; creating
-a new root does not recover that data.
-
-The ESP-IDF provider stores persistent keys in NVS and can use supported
-on-chip crypto accelerators. Acceleration does not imply key isolation:
-hardware-protected keys require a suitable provider, key location, and chip
-revision. Enabling this option alone does not supply that protection.
-Protect production devices with appropriate ESP32 security features, including
-secure boot and storage encryption. **Enabling NVS encryption for the default
-`nvs` partition does not automatically encrypt the separate `psa` partition.**
-Xedge32 initializes `psa` without NVS encryption. Encrypting it requires
-additional firmware integration, key provisioning, and validation;
-see [ESP-IDF's custom NVS encryption guidance](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/api-reference/storage/nvs_encryption.html#encrypted-read-write).
-
-### Random-generator startup
-
-Native builds initialize the heap first, enable the ESP-IDF bootloader entropy
-source for a short interval, fill a 48-byte buffer, and disable that source
-before network, ADC or other peripheral use. Startup checks
-`sharkssl_entropyEx` and aborts on failure. The allocator's lifetime cookie
-does not depend on the cryptographic generator. PSA builds keep provider-owned
-initialization and do not inject native seed data.
-
-The BAS Lua bootstrap preserves earlier entropy contributions. Shared Xedge
-resources can later add public Internet data, after the ACME clock check
-`(os.time()+86400) > xedge.compileTime` or an SNTP event. This is supplemental
-input; it does not replace hardware entropy or protect keys generated earlier.
-`ba.rndseed` accepts actual numbers through its compatibility adapter and
-32..65535-byte strings unchanged. PSA returns `nil,error` for this function.
-
-### HTTPS performance
-
-Native SharkSSL gives Xedge32 a clear advantage when clients open fresh HTTPS
-connections. In our ESP-IDF 6.1 tests, it served **over twice as many requests
-per second on ESP32-S3** and **over five times as many on ESP32-P4** as the PSA
-configurations below:
-
-| Target | Native SharkSSL / softTPM | PSA | Native request-rate advantage |
-| --- | ---: | ---: | ---: |
-| ESP32-S3 | 6.12 requests/s | 2.87 requests/s | 2.1x |
-| ESP32-P4 | 12.86 requests/s | 2.39 requests/s | 5.4x |
-
-Each backend completed 48 of 48 requests at 16 concurrent clients with a
-30-second socket timeout. Every request opened a full TLS 1.3 connection,
-using a TPM-backed P-384 server certificate and AES-256-GCM, without session
-resumption. These measurements cover connection setup and short HTTPS requests.
-Signing and sustained encrypted transfers have different performance profiles;
-PSA can be faster for those operations.
-
-The S3 test used a 240 MHz ESP32-S3 with 8 MiB PSRAM and Wi-Fi. Its PSA provider
-used `-O2` and fixed-point optimization. The P4 test used a 360 MHz revision 1.3
-chip with 32 MiB PSRAM and IP101 Ethernet; its PSA provider used size optimization,
-no fixed-point precomputation, and software ECDSA. The P4 result applies to that
-profile, not to newer chip revisions with hardware-accelerated ECDSA.
-
-#### Tuning the PSA provider on ESP32-S3
-
-Xedge32's S3 defaults select these provider options for faster elliptic-curve
-operations:
-
-| Boolean option | Setting |
-| --- | --- |
-| `CONFIG_MBEDTLS_COMPILER_OPTIMIZATION_PERF` | Enable **Optimize for performance (-O2)** |
-| `CONFIG_MBEDTLS_ECP_FIXED_POINT_OPTIM` | Enable **fixed-point multiplication optimisations** |
-
-For an existing S3 configuration, use menuconfig search (`/`) to check both
-options; saved `sdkconfig` values take precedence over defaults. These settings
-affect the ESP-IDF crypto provider. PSA remains optional and disabled by default.
-Measure your application's connection latency, transfer rate, and memory use
-when choosing a backend or tuning its provider.
-
-### Retaining keys and changing backends
-
-The Lua API is shared, but the keys and encrypted data are not interchangeable.
-Before switching from softTPM to PSA, switching back, or changing a PSA
-derivation profile, recover the data while its existing keys are still
-available and plan its migration, or deliberately reset it. Certificates need
-matching keys or re-enrollment. There is no automatic migration or fallback.
-
-### PSA key storage and configuration recovery
-
-ESP32-S3 and ESP32-P4 keep PSA keys in a separate `psa` NVS partition. Ordinary
-flashing and application OTA preserve data partitions, but factory images and
-explicit partition-flash commands can erase settings, files, or keys. Preserve
-the `psa` partition when retaining device identities and encrypted data. Check
-the partition guide before changing the storage layout or reprovisioning keys.
-
-See [PSA key storage and recovery](partitions/README.md#psa-key-storage-s3p4)
-for the partition layout, recovery behavior, and provisioning details.
+First installations and partition-layout changes also need the matching
+bootloader and partition table. Follow the [firmware guide](doc/firmware-guide.md)
+for complete build/flash instructions, separate target builds, resource
+generation, and the [known IPv6 reassembly limitation](doc/firmware-guide.md#ipv6-and-large-udp-packets).
+The [partition guide](partitions/README.md) covers factory provisioning and
+preserving configuration, applications, and keys.
 
 ## HTTP connection and socket capacity
 
-ESP32-S3 and ESP32-P4 provide capacity for browser requests alongside
-background services. The defaults are the same with softTPM or PSA:
-
-| Target | HTTP connection slots | lwIP sockets | TCP accept queue |
-| --- | ---: | ---: | ---: |
-| ESP32-S3 | **16** | **32** | **16** |
-| ESP32-P4 | **16** | **32** | **16** |
-| Classic ESP32 | 8 | 16 | 6 |
-
-These are three different budgets. The HTTP pool holds incoming HTTP/HTTPS
-connections, including pending requests and idle keep-alive connections. The
-lwIP socket budget also serves listeners, WebSockets, UDP and outgoing clients.
-The accept queue holds established TCP connections waiting for the application
-to accept them, separately for each listener. A browser can use several
-connections; none of these numbers is a browser-user limit.
-
-**PSA does not impose a separate 16-socket limit.** The S3/P4 defaults come from
-[sdkconfig.defaults.esp32s3](sdkconfig.defaults.esp32s3) and
-[sdkconfig.defaults.esp32p4](sdkconfig.defaults.esp32p4). For an existing S3/P4
-configuration, use menuconfig search (`/`) to set the integer options
-`LWIP_MAX_SOCKETS` to `32` and `LWIP_TCP_ACCEPTMBOX_SIZE` to `16`, then rebuild.
-Saved `sdkconfig` values take precedence over defaults. Both S3 release console
-variants and the P4 release use these settings with either crypto backend.
-
-The HTTP connection pool is configured separately from lwIP's socket budget.
-Increasing the socket count alone does not enlarge the HTTP pool. When the pool
-is full, BAS may reclaim a pooled connection or reject a new one.
-
-Both S3 and P4 completed the [HTTPS benchmark](#https-performance) at 16
-concurrent clients with both backends. At 32 clients, both backends completed
-16 of 48 requests with the same 30-second socket timeout and remained responsive
-after the burst. Treat these as workload measurements, not browser-user limits.
-Reuse HTTPS connections where possible, and size your application for its peak
-RAM use, long-lived connections, and acceptable response time.
-
-## Embedding Lua Apps and configuring NVS
-
-For manufacturing, you can prepare filesystem and NVS images containing Lua
-applications, Xedge configuration, certificates, and network settings. See the
-[partition guide](partitions/README.md) for image generation and provisioning.
+ESP32-S3 and P4 default to **16 HTTP connection slots, 32 lwIP sockets, and a
+16-entry TCP accept queue**, with either crypto backend. Classic ESP32 uses
+8, 16, and 6 respectively. These budgets also serve background connections;
+they are not browser-user limits. See [capacity and tuning](doc/firmware-guide.md#http-connection-and-socket-capacity).
 
 ## Xedge32 and OEM Integration
 
-Xedge32 is a starting point for OEM products that need local control, connected
-services, or a device web interface. Embed and configure the platform for your
-product, add application behavior in Lua, and extend the firmware with C APIs
-for hardware or native functionality. Lua complements the native firmware and
-lets you update application logic without rebuilding it for every change.
+Use Xedge32 to develop your device's web interface, services, and application
+logic, then integrate the runtime into your product firmware. Lua keeps
+application changes separate from native drivers. BAS supplies the underlying
+server, security, and networking services; Xedge adds application management
+and browser development tools.
 
-Learn more about [using Lua alongside C for embedded development](https://realtimelogic.com/articles/Using-Lua-for-Embedded-Development-vs-Traditional-C-Code)
-and [creating Lua-to-C bindings](https://tutorial.realtimelogic.com/Lua-Bindings.lsp).
+Learn about [Lua alongside C](https://realtimelogic.com/articles/Using-Lua-for-Embedded-Development-vs-Traditional-C-Code),
+[custom Lua-to-C bindings](https://tutorial.realtimelogic.com/Lua-Bindings.lsp),
+and [standalone Xedge integration](https://realtimelogic.com/ba/examples/xedge/readme.html).
+For production integration and licensing, [contact Real Time Logic](https://realtimelogic.com/contactus/).
 
 ## Xedge on Other Platforms
 
@@ -462,8 +206,8 @@ embedded platforms. Explore the port that fits your hardware and RTOS.
 
 ## Licensing and Dependencies
 
-See this repository's [LICENSE](LICENSE), the [BAS license](main/BAS/LICENSE),
-and the [BAS-Resources license](main/BAS-Resources/LICENSE). Other dependencies
+See this repository's [LICENSE](LICENSE), the [BAS license](https://github.com/RealTimeLogic/BAS/blob/main/LICENSE),
+and the [BAS-Resources license](https://github.com/RealTimeLogic/BAS-Resources/blob/main/LICENSE). Other dependencies
 retain their own licenses and notices.
 
 ## Export restrictions

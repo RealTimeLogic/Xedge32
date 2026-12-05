@@ -4,12 +4,10 @@
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
-# --- START CAMERA LOGIC ---
-# We evaluate what target the idf.py is requesting.
-if("$ENV{IDF_TARGET}" STREQUAL "esp32" OR "$ENV{IDF_TARGET}" STREQUAL "esp32s3")
-    # If it's an S3 or Legacy, we tell it to read the generic one, the one from the CPU, and add the one from the camera.
-    set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.defaults.camera;sdkconfig.defaults.$ENV{IDF_TARGET}")
+# Load camera defaults first; IDF adds sdkconfig.defaults.<target> after
+# the shared defaults so board-specific selections take precedence.
+if(IDF_TARGET STREQUAL "esp32" OR IDF_TARGET STREQUAL "esp32s3")
+    set(SDKCONFIG_DEFAULTS "sdkconfig.defaults.camera;sdkconfig.defaults")
 endif()
-# --- END CAMERA LOGIC ---
 
 project(xedge)

@@ -2,10 +2,13 @@
 *~
 doc/_build
 doc/build
+tests/
 /Build-Resources/*
 !/Build-Resources/build_resources.py
 managed_components
 build
 sdkconfig
 sdkconfig.old
-/tests/
+/tests/*
+!/tests/ESP32-P4-Crypto-Acceleration-2026-11-24.md
+!/tests/ESP32-P4-PSA-vs-Native-2026-11-25.md

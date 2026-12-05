@@ -13,7 +13,6 @@ CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 
 # Flash Partition Table
-CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="ESP32s3-partitions.csv"
 
 # Ethernet for IDF v6
@@ -23,11 +22,6 @@ CONFIG_ETH_USE_ESP32_EMAC=n
 CONFIG_XEDGE_ETH_PHY_W5500=y
 
 # Development profile; release variants override OPC UA and console settings.
-CONFIG_CAM_ENABLED=y
-CONFIG_mDNS_ENABLED=y
-CONFIG_OPCUA_ENABLED=n
-CONFIG_GRAB_LATEST=y
-CONFIG_FB_TWO=y
 
 # S3 network capacity, shared by softTPM and PSA builds.
 CONFIG_LWIP_MAX_SOCKETS=32

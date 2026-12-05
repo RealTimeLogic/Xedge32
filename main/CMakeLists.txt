@@ -76,8 +76,10 @@ if(CONFIG_XEDGE_PSA)
     target_include_directories(${COMPONENT_LIB} BEFORE PRIVATE
         "$ENV{IDF_PATH}/components/mbedtls/mbedtls/tf-psa-crypto/include")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE
-        BA_PSA_GLOBALKEY_USE_DEVICE_ROOT=1 SHARKSSL_USE_CHACHA20=0 SHARKSSL_USE_POLY1305=0
-        SHARKSSL_AES_SOFTWARE_CT=0 SHARKSSL_AES_GCM_SOFTWARE_CT=0)
+        BA_PSA_GLOBALKEY_USE_DEVICE_ROOT=1 SHARKSSL_USE_CHACHA20=0 SHARKSSL_USE_POLY1305=0)
+    # Check the provider before BaConfig.h selects its native PQC default.
+    target_compile_options(${COMPONENT_LIB} PRIVATE
+        "$<$<COMPILE_LANGUAGE:C,CXX>:-include${CMAKE_CURRENT_LIST_DIR}/PsaConfig.h>")
 endif()
 
 
@@ -110,3 +112,78 @@ include("${CMAKE_CURRENT_LIST_DIR}/PatchMdns.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/PatchRmt.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/PatchPsaNvs.cmake")
+
+# Xtensa assembly for the native ESP32-S3 SharkSSL build.
+if(IDF_TARGET STREQUAL "esp32s3" AND NOT CONFIG_XEDGE_PSA)
+    option(XEDGE_S3_ASM "Use SharkSSL ESP32-S3 assembly" ON)
+    set(s3_crypto "${CMAKE_CURRENT_LIST_DIR}/BAS/src/crypto/ESP32S3_GCC")
+    if(XEDGE_S3_ASM AND IS_DIRECTORY "${s3_crypto}")
+        target_sources(${COMPONENT_LIB} PRIVATE
+            "${s3_crypto}/SharkSslBigInt_ESP32S3.S"
+            "${s3_crypto}/SharkSslX25519_ESP32S3.S"
+            "${s3_crypto}/SharkSslKeccak_ESP32S3.S"
+            "${s3_crypto}/SharkSslMLKEM_ESP32S3.S"
+            "${s3_crypto}/SharkSslMLDSA_ESP32S3.S")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE
+            SHARKSSL_OPTIMIZED_BIGINT_ASM=1 SHARKSSL_ECC_P256_ASM=1 SHARKSSL_ECC_P384_ASM=1
+            SHARKSSL_X25519_ASM=1 SHARKSSL_OPTIMIZED_KECCAK_ASM=1 SHARKSSL_OPTIMIZED_MLKEM_ASM=1
+            SHARKSSL_USE_MLDSA=1 SHARKSSL_MLDSA_S3_ASM=1)
+        # The assembly includes SharkSSL_cfg.h directly and needs BAS byte order first.
+        target_compile_options(${COMPONENT_LIB} PRIVATE
+            "$<$<COMPILE_LANGUAGE:ASM>:-include${CMAKE_CURRENT_LIST_DIR}/BAS/inc/BaConfigEndian.h>")
+        idf_build_set_property(LINK_OPTIONS "-Wl,-z,noexecstack" APPEND)
+    elseif(XEDGE_S3_ASM)
+        message(STATUS "BAS has no ESP32S3_GCC port; using native SharkSSL C")
+    endif()
+endif()
+
+# Native P4 crypto backends. PSA uses ESP-IDF's provider instead.
+if(IDF_TARGET STREQUAL "esp32p4" AND NOT CONFIG_XEDGE_PSA)
+    option(XEDGE_P4_ASM "Use SharkSSL RISC-V/PIE crypto" ON)
+    option(XEDGE_P4_HW_CRYPTO "Use SharkSSL P4 SHA and P-256 peripherals" ON)
+    set(p4_crypto "${CMAKE_CURRENT_LIST_DIR}/BAS/src/crypto")
+    target_include_directories(${COMPONENT_LIB} PRIVATE "${p4_crypto}/..")
+    option(XEDGE_P4_MLDSA "Use SharkSSL P4 PIE ML-DSA" ON)
+    if(XEDGE_P4_MLDSA)
+        # IDF supplies xespv2p1 to C and ASM for pre-v3 P4, and manages
+        # PIE enable/save/restore through its FreeRTOS coprocessor support.
+        # Keccak selection is independent of this ML-DSA transform backend.
+        target_sources(${COMPONENT_LIB} PRIVATE
+            "${p4_crypto}/ESP32P4_GCC/SharkSslMLDSA_ESP32P4.S")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE
+            SHARKSSL_USE_MLDSA=1 SHARKSSL_MLDSA_P4_PIE=1)
+    endif()
+    # P-384 keeps its faster C field path; BigInt still uses RV32IM/PIE.
+    if(XEDGE_P4_ASM)
+        # Assembly includes SharkSSL_cfg.h directly; supply BAS byte order first.
+        target_compile_options(${COMPONENT_LIB} PRIVATE
+            "$<$<COMPILE_LANGUAGE:ASM>:-include${CMAKE_CURRENT_LIST_DIR}/BAS/inc/BaConfigEndian.h>")
+        target_sources(${COMPONENT_LIB} PRIVATE
+            "${p4_crypto}/RISCV_GCC/SharkSslBigInt_RISCV.S"
+            "${p4_crypto}/ESP32P4_GCC/SharkSslBigInt_P4.c"
+            "${p4_crypto}/RISCV_GCC/SharkSslP256_RISCV.S"
+            "${p4_crypto}/RISCV_GCC/SharkSslX25519_RISCV.S"
+            "${p4_crypto}/RISCV_GCC/SharkSslX25519_RISCV.c")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE
+            SHARKSSL_OPTIMIZED_BIGINT_ASM=1 SHARKSSL_BIGINT_P4_PIE=1
+            SHARKSSL_ECC_P256_ASM=1 SHARKSSL_X25519_ASM=1)
+    endif()
+    # GCM stages PSRAM records in bounded internal DMA memory.
+    option(XEDGE_P4_HW_GCM "Use SharkSSL P4 GCM peripheral" ON)
+    if(XEDGE_P4_HW_GCM)
+        include("${CMAKE_CURRENT_LIST_DIR}/PatchP4Gcm.cmake")
+        target_sources(${COMPONENT_LIB} PRIVATE
+            "${p4_crypto}/ESP32P4_GCC/SharkSslGcm_ESP32P4.c")
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE SHARKSSL_ESP32P4_HW_GCM=1)
+    endif()
+    if(XEDGE_P4_HW_CRYPTO)
+        foreach(backend Sha256 Sha384 Sha512 ECC)
+            target_sources(${COMPONENT_LIB} PRIVATE
+                "${p4_crypto}/ESP32P4_GCC/SharkSsl${backend}_ESP32P4.c")
+        endforeach()
+        # Match BAS's SHA-512 default in preprocessed assembly as well.
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE
+            SHARKSSL_ESP32P4_HW_SHA256=1 SHARKSSL_ESP32P4_HW_SHA384=1
+            SHARKSSL_USE_SHA_512=1 SHARKSSL_ESP32P4_HW_SHA512=1 SHARKSSL_ESP32P4_HW_P256=1)
+    endif()
+endif()
