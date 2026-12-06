@@ -139,10 +139,10 @@ configuration. Use a Linux shell, including WSL on Windows, with Git, zip,
 curl, and an activated **ESP-IDF 6.1** environment (`>=6.1,<6.2`).
 
 ```bash
-# Install the matching BAS and resource dependencies.
+# Install the latest BAS and resource dependencies.
 git clone https://github.com/RealTimeLogic/xedge32.git xedge
 cd xedge
-git submodule update --init --recursive
+git submodule update --init --recursive --remote
 
 # Select your board: use esp32, esp32s3, or esp32p4 in both lines.
 export IDF_TARGET=esp32s3
@@ -153,7 +153,9 @@ idf.py build
 
 Keep `IDF_TARGET` set while configuring and building. Check flash, PSRAM,
 console, and peripheral settings for your board. For an existing checkout,
-update its submodules and run `idf.py reconfigure` after pulling changes.
+run `git submodule update --init --recursive --remote` and then
+`idf.py reconfigure` after pulling changes. The `--remote` option obtains
+the latest dependency revisions, including BAS and resource build fixes.
 Lua and web resources are generated automatically; use `idf.py xedge-resources`
 only when you want to generate resources separately.
 

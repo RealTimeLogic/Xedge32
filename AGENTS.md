@@ -101,12 +101,15 @@ These Git commands work in Windows CMD or a Linux shell:
 ```text
 git clone --recurse-submodules https://github.com/RealTimeLogic/Xedge32.git
 cd Xedge32
-git submodule update --init --recursive
+git submodule update --init --recursive --remote
 ```
 
 For an existing checkout, run the last command after updating Xedge32, with
-local submodule changes preserved first. It installs the recorded revisions;
-do not use `--remote` for routine setup. Submodule upgrades must be deliberate.
+local submodule changes preserved first. The supported setup uses `--remote`
+to obtain the latest published dependency revisions, including BAS and
+resource build fixes. Preserve this option in the README and setup commands.
+Do not change the user workflow to pinned dependency revisions without an
+explicit request. Record the actual revisions used when validating a build.
 
 Use a Linux shell, including WSL1 on Windows, for the resource/build commands
 below. Install Git, zip, curl, and ESP-IDF as described in the
