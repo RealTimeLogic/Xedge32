@@ -33,8 +33,8 @@ sudo apt -y install git zip curl
 ```bash
 git clone https://github.com/RealTimeLogic/xedge32.git xedge
 cd xedge
-# Install the BAS and resource revisions required by this Xedge32 version.
-git submodule update --init --recursive
+# Install the latest published BAS and resource dependencies.
+git submodule update --init --recursive --remote
 ```
 
 For an existing checkout, pull the Xedge32 update and rerun the submodule
@@ -400,7 +400,7 @@ Native ESP32-S3 builds select SharkSSL's Xtensa assembly for BigInt, P-256,
 P-384, X25519, Keccak, ML-KEM polynomial multiplication and ML-DSA transforms.
 The linker drops the ML-DSA transforms when the firmware has no ML-DSA caller.
 The source files are in `main/BAS/src/crypto/ESP32S3_GCC`. Missing backend
-files stop the build; update the BAS submodule to the recorded revision.
+files stop the build; update the BAS submodule to its latest published revision.
 To build without these kernels, run
 `idf.py -D XEDGE_S3_ASM=OFF build`.
 Use `-D XEDGE_S3_ASM=ON` to re-enable them. S3 builds with `CONFIG_XEDGE_PSA`
