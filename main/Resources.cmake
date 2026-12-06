@@ -19,7 +19,7 @@ if(NOT ZIP_FILE_NAME)
     if(IDF_TARGET STREQUAL "esp32")
         set(xedge_ota 0)
     endif()
-    file(GLOB_RECURSE xedge_resource_inputs
+    file(GLOB_RECURSE xedge_resource_inputs CONFIGURE_DEPENDS
         "${xedge_main}/BAS-Resources/src/*" "${xedge_source}/.lua/*")
     add_custom_command(OUTPUT "${ZIP_FILE_NAME}"
         COMMAND "${PYTHON}" "${xedge_source}/Build-Resources/build_resources.py"
@@ -29,6 +29,8 @@ if(NOT ZIP_FILE_NAME)
             "${CMAKE_CURRENT_LIST_FILE}"
             "${xedge_source}/Build-Resources/build_resources.py"
             "${xedge_main}/BAS-Resources/build/Xedge.sh"
+            "${xedge_main}/BAS-Resources/build/copy-opcua.sh"
+            "${xedge_main}/BAS-Resources/build/opcua-min.txt"
         VERBATIM)
 endif()
 add_custom_target(xedge-resources DEPENDS "${ZIP_FILE_NAME}")

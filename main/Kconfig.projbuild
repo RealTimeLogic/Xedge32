@@ -174,7 +174,7 @@ menu "Xedge config"
          bool "Enable OPC UA"
       default n
       help
-             Enabling this is required if you build BAS-Resources:Xedge with OPC UA
+             Enable the minimal native OPC UA model and matching Lua resources.
    endmenu
 
    config XEDGE_PSA

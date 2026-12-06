@@ -1,11 +1,40 @@
 #!/usr/bin/env python3
 """Build one Xedge resource image matching the firmware configuration."""
 import argparse
+import fnmatch
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import zipfile
+
+
+def opcua_files(resources, enabled):
+    """Return the exact minimal Lua file set from the dependency's profile mask."""
+    files = set()
+    if enabled:
+        for line in (resources / 'build/opcua-min.txt').read_text().splitlines():
+            if not line.strip() or line.lstrip().startswith('#'):
+                continue
+            folder, *excluded = line.split()
+            for path in (resources / 'src/opcua' / folder).glob('*.lua'):
+                if not any(fnmatch.fnmatchcase(path.name, mask) for mask in excluded):
+                    files.add('.lua/opcua/' + path.relative_to(resources / 'src/opcua').as_posix())
+        if not files:
+            raise RuntimeError('The minimal OPC UA profile is empty')
+    return files
+
+
+def verify_opcua(archive, resources, enabled):
+    expected = opcua_files(resources, enabled)
+    actual = {name for name in archive.namelist() if name.startswith('.lua/opcua/') and not name.endswith('/')}
+    if actual != expected:
+        raise RuntimeError(f'OPC UA resource profile mismatch: missing={sorted(expected-actual)}, extra={sorted(actual-expected)}')
+    for name in expected:
+        source = resources / 'src' / name.removeprefix('.lua/')
+        if archive.read(name) != source.read_bytes():
+            raise RuntimeError(f'Stale OPC UA resource: {name}')
+    return len(expected)
 
 
 def build(source, output, psa, opcua, ota, minify=False):
@@ -23,8 +52,9 @@ def build(source, output, psa, opcua, ota, minify=False):
             dest.symlink_to(target)
     shutil.copy2(resources / 'build/Xedge.sh', work / 'Xedge.sh')
     shutil.copy2(resources / 'tools/linux/bin2c', tools / 'bin2c')
+    opcua_profile = 3 if opcua else 0
     env = dict(os.environ, SHARKSSL_PSA_CONSUMER=str(int(psa)),
-               BA_ENABLE_LUA_OPCUA=str(int(opcua)), NO_BIN2C='1')
+               BA_ENABLE_LUA_OPCUA=str(opcua_profile), NO_BIN2C='1')
     subprocess.run(['bash', 'Xedge.sh'], cwd=work, env=env, input='n\n', text=True, check=True)
     if minify:
         for name in ('package.json', 'package-lock.json', 'gulpfile.js'):
@@ -48,7 +78,7 @@ def build(source, output, psa, opcua, ota, minify=False):
     with zipfile.ZipFile(archive) as z:
         assert z.testzip() is None
         assert '.certificate/cacert.shark' not in z.namelist()
-        assert any(n.startswith('.lua/opcua/') for n in z.namelist()) == opcua
+        verify_opcua(z, resources, opcua)
         assert ('.lua/XedgePlugins/fwupdate.lua' in z.namelist()) == ota
         tpm = resources / ('src/mako/.lua/psatpm.lua' if psa else 'src/xedge/.lua/tpm.lua')
         assert z.read('.lua/tpm.lua') == tpm.read_bytes()
@@ -57,6 +87,9 @@ def build(source, output, psa, opcua, ota, minify=False):
     guard = ('#include "sdkconfig.h"\n'
              f'#if defined(CONFIG_XEDGE_PSA) != {int(psa)} || defined(CONFIG_OPCUA_ENABLED) != {int(opcua)}\n'
              '#error Xedge resources do not match menuconfig; rebuild the resource image\n'
+             '#endif\n'
+             f'#if !defined(BA_ENABLE_LUA_OPCUA) || BA_ENABLE_LUA_OPCUA != {opcua_profile}\n'
+             '#error Xedge OPC UA native and resource profiles differ; rebuild the resource image\n'
              '#endif\n')
     output.write_bytes(guard.encode() + output.read_bytes())
     return archive

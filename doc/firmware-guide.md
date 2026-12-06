@@ -108,7 +108,10 @@ idf.py -B "$build_dir" -D SDKCONFIG="$config_file" build
 [build_resources.py](../Build-Resources/build_resources.py) to select the PSA or
 softTPM Lua implementation, optional OPC UA resources, and firmware-update
 support for the target. The helper checks the archive contents and adds
-compile-time checks for mismatched PSA and OPC UA settings.
+compile-time checks for mismatched PSA and OPC UA settings. Enabled OPC UA
+uses the minimal native model and Lua profile (`BA_ENABLE_LUA_OPCUA=3`).
+The helper verifies the exact Lua file set against the dependency's minimal
+profile mask; disabling OPC UA removes both the native model and Lua files.
 
 The generated `XedgeZip.zip` and `XedgeZip.c` are stored under
 `esp-idf/main/resources/` in the selected build directory. Each build has its
@@ -396,21 +399,29 @@ matching keys or re-enrollment. There is no automatic migration or fallback.
 Native ESP32-S3 builds select SharkSSL's Xtensa assembly for BigInt, P-256,
 P-384, X25519, Keccak, ML-KEM polynomial multiplication and ML-DSA transforms.
 The linker drops the ML-DSA transforms when the firmware has no ML-DSA caller.
-The source files are in `main/BAS/src/crypto/ESP32S3_GCC`. Older BAS revisions
-without that directory use native C. To build without these kernels, run
+The source files are in `main/BAS/src/crypto/ESP32S3_GCC`. Missing backend
+files stop the build; update the BAS submodule to the recorded revision.
+To build without these kernels, run
 `idf.py -D XEDGE_S3_ASM=OFF build`.
 Use `-D XEDGE_S3_ASM=ON` to re-enable them. S3 builds with `CONFIG_XEDGE_PSA`
 use the ESP-IDF crypto provider.
 
+`XEDGE_S3_HW_CRYPTO` also defaults to `ON`. It selects the native hardware
+adapters for AES block/CBC/GCM and SHA-1/256/384/512. Set it to `OFF` for
+software AES and SHA while retaining the assembly selected above. The AES
+adapters retain their software fallbacks for unsupported keys, buffer layouts
+and message sizes. These switches do not affect PSA builds.
+
 ### Native crypto acceleration on ESP32-P4
 
 P4 builds with PSA disabled use SharkSSL's RISC-V/PIE assembly and P4
-peripherals for public-key operations, SHA-256/384/512, and AES-GCM. P-384
+peripherals for public-key operations, SHA-1/256/384/512, and AES block/CBC/GCM.
+Keccak and ML-KEM also use the RISC-V/PIE assembly selected by `XEDGE_P4_ASM`. P-384
 retains its C field implementation. AES-GCM stages PSRAM buffers in bounded
 internal DMA memory and retains the software fallback for unsupported sizes
 or staging-allocation failure. PSA builds use ESP-IDF's provider instead.
 
-The CMake switches `XEDGE_P4_ASM`, `XEDGE_P4_HW_CRYPTO` (SHA and P-256), and
+The CMake switches `XEDGE_P4_ASM`, `XEDGE_P4_HW_CRYPTO` (AES block/CBC, SHA and P-256), and
 `XEDGE_P4_HW_GCM` are Boolean options, each defaulting to `ON` for native P4.
 For example, `idf.py -D XEDGE_P4_HW_GCM=OFF build` selects software AES-GCM
 while retaining the other acceleration. These switches do not change S3,
